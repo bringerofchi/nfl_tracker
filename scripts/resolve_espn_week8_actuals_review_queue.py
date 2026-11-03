@@ -156,7 +156,7 @@ def main():
         conn.close()
         return
 
-    backup = f"{DB_PATH}.bak-{datetime.date.today():%Y%m%d}-pre-wk8-actuals"
+    backup = f"{DB_PATH}.bak-{datetime.datetime.now():%Y%m%d-%H%M%S}-pre-wk8-actuals"
     shutil.copy2(DB_PATH, backup)
     print()
     print(f"Backup written: {backup}")
