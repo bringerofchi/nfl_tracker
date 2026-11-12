@@ -26,7 +26,26 @@ if glob.glob(os.path.join(IN_DIR, "*.pdf")):
         base = os.path.splitext(os.path.basename(pdf))[0]
         subprocess.run(["pdftotext", "-layout", pdf, os.path.join(TXT_DIR, base + ".txt")], check=True)
 
-HDR = re.compile(r"^[\s\ue000-\uf8ff]*([A-Za-z]{2,3}) - (QB|RB|WR|TE)\s+(.*\S)\s*$")
+HDR = re.compile(r"^[\s\ue000-\uf8ff]*([A-Za-z]{2,3}) - ((?:QB|RB|WR|TE)(?:,(?:QB|RB|WR|TE))*)\s+(.*\S)\s*$")
+# Yahoo lists a few players with two positions ("Sea - WR,RB"). Before 2026-11-12 the
+# header regex did not match those rows and they were skipped without any diagnostic.
+# A dual-position row is now only emitted when its position is chosen explicitly here
+# (clean name -> one of the positions Yahoo lists); otherwise it is HELD and reported.
+# Never auto-picked. Entries below approved by Justin 2026-11-12 (both stored as RB in players).
+DUAL_POSITION_CHOICES = {
+    "Velus Jones Jr.": "RB",
+    "Riley Nowakowski": "RB",
+}
+DUAL_HELD = []
+
+
+class _Hdr:
+    """Header match with the position resolved to a single value."""
+    def __init__(self, m, pos):
+        self._g = {1: m.group(1), 2: pos, 3: m.group(3)}
+
+    def group(self, i):
+        return self._g[i]
 NUM = re.compile(r"^-?\d{1,3}(,\d{3})*(\.\d+)?$|^-?\d+(\.\d+)?$")
 STATUS_TAGS = {"Q", "O", "D", "IR", "IR-R", "NA", "PUP", "SUSP", "COV", "IR-NR", "PUP-R", "PUP-P", "DNR"}
 # last 20 tokens: GP Bye FanPts Pre Act %Ros | PassYds PassTD Int | RushAtt RushYds RushTD |
@@ -82,6 +101,14 @@ def blocks(text):
             name = lines[i - 1].strip()
             if not name or HDR.match(lines[i - 1]):
                 continue
+            if "," in m.group(2):
+                listed = m.group(2).split(",")
+                choice = DUAL_POSITION_CHOICES.get(clean(name))
+                if choice not in listed:
+                    if (clean(name), m.group(1), m.group(2)) not in DUAL_HELD:
+                        DUAL_HELD.append((clean(name), m.group(1), m.group(2)))
+                    continue
+                m = _Hdr(m, choice)
             toks = re.sub(r"[\ue000-\uf8ff]", " ", m.group(3)).split()
             yield name, m, toks[-20:], toks, pi, i
 
@@ -169,6 +196,13 @@ def main():
         print("  glitched:", g)
     for d in dropped:
         print("  DROPPED:", d)
+    print(f"dual-position rows HELD (no approved position, NOT in output): {len(DUAL_HELD)}")
+    for x in DUAL_HELD:
+        print("  HELD:", x)
+    used = [r for r in out if r["clean_name"] in DUAL_POSITION_CHOICES]
+    print(f"dual-position rows emitted with an approved position: {len(used)}")
+    for r in used:
+        print("  ", r["clean_name"], r["team_abbr"], "->", r["position"])
     print(f"mid-page rows with whole-number renderings accepted (no decimal point): {len(RELAXED_ALL)}")
     for x in RELAXED_ALL:
         print("  ", x)
