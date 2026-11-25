@@ -35,6 +35,9 @@ HDR = re.compile(r"^[\s\ue000-\uf8ff]*([A-Za-z]{2,3}) - ((?:QB|RB|WR|TE)(?:,(?:Q
 DUAL_POSITION_CHOICES = {
     "Velus Jones Jr.": "RB",
     "Riley Nowakowski": "RB",
+    "Max Hurleman": "WR",      # 2026-11-25: matches existing WR record (id 689); approved by Justin
+    "Brady Russell": "RB",     # approved by Justin 2026-11-25 (Yahoo RB,TE; fullback)
+    "Jackson Meeks": "TE",     # approved by Justin 2026-11-25 (Yahoo WR,TE; converted to TE)
 }
 DUAL_HELD = []
 
