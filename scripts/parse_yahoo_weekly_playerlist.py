@@ -113,7 +113,20 @@ def blocks(text):
                     continue
                 m = _Hdr(m, choice)
             toks = re.sub(r"[\ue000-\uf8ff]", " ", m.group(3)).split()
+            toks = strip_pos_rank(toks)
             yield name, m, toks[-20:], toks, pi, i
+
+
+# Week 14 (2026-12-10): Yahoo added a "Pos Rank" column after Fan Pts, printed as two
+# tokens ("1 (RB)"), which shifted every row by two and failed all 450 rows. Pos Rank is
+# not stored, so the pair is removed when present; files without it parse as before.
+POS_RANK_TAG = re.compile(r"^\((QB|RB|WR|TE)\)$")
+
+
+def strip_pos_rank(toks):
+    if len(toks) >= 22 and POS_RANK_TAG.match(toks[-18]) and (toks[-19] == "-" or toks[-19].isdigit()):
+        return toks[:-19] + toks[-17:]
+    return toks
 
 
 def clean(name):
