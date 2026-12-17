@@ -40,6 +40,7 @@ DUAL_POSITION_CHOICES = {
     "Jackson Meeks": "TE",     # approved by Justin 2026-11-25 (Yahoo WR,TE; converted to TE)
 }
 DUAL_HELD = []
+LAYOUTS_SEEN = {}
 
 
 class _Hdr:
@@ -53,9 +54,35 @@ NUM = re.compile(r"^-?\d{1,3}(,\d{3})*(\.\d+)?$|^-?\d+(\.\d+)?$")
 STATUS_TAGS = {"Q", "O", "D", "IR", "IR-R", "NA", "PUP", "SUSP", "COV", "IR-NR", "PUP-R", "PUP-P", "DNR"}
 # last 20 tokens: GP Bye FanPts Pre Act %Ros | PassYds PassTD Int | RushAtt RushYds RushTD |
 #                 Tgt Rec RecYds RecTD | RetYds RetTD | 2PT FumLost
-FIELDS = ["gp", "bye", "fan", "pre", "act", "ros", "pass_yards", "pass_tds", "interceptions",
-          "rush_attempts", "rush_yards", "rush_tds", "tgt", "receptions", "receiving_yards",
-          "receiving_tds", "ret_yds", "ret_td", "two_pt", "fumbles_lost"]
+FIELDS_V1 = ["gp", "bye", "fan", "pre", "act", "ros", "pass_yards", "pass_tds", "interceptions",
+             "rush_attempts", "rush_yards", "rush_tds", "tgt", "receptions", "receiving_yards",
+             "receiving_tds", "ret_yds", "ret_td", "two_pt", "fumbles_lost"]
+# Week 15 (2026-12-17): Yahoo dropped the return-yards column and added pass completions
+# ("Comp") ahead of passing yards. Token count stays 20, so the V1 map still validated but
+# shifted every stat by one slot. The layout is now detected from each file's header line.
+# Completions are not stored (Yahoo never supplied them before; no change to what we import).
+FIELDS_V2 = ["gp", "bye", "fan", "pre", "act", "ros", "pass_comp", "pass_yards", "pass_tds",
+             "interceptions", "rush_attempts", "rush_yards", "rush_tds", "tgt", "receptions",
+             "receiving_yards", "receiving_tds", "ret_td", "two_pt", "fumbles_lost"]
+FIELDS = FIELDS_V1
+HEADER_LINE = re.compile(r"Roster Status.*Fan Pts.*%\s*Ros(.*)$")
+
+
+def detect_fields(text, fname):
+    """Pick the column map from the file's own header. Stops on an unknown layout."""
+    layouts = set()
+    for ln in text.split("\n"):
+        m = HEADER_LINE.search(ln)
+        if m:
+            cols = m.group(1).split()
+            layouts.add(tuple(cols))
+    v1 = ("Yds", "TD", "Int", "Att*", "Yds", "TD", "Tgt*", "Rec", "Yds", "TD", "Yds", "TD", "2PT", "Lost")
+    v2 = ("Comp", "Yds", "TD", "Int", "Att*", "Yds", "TD", "Tgt*", "Rec", "Yds", "TD", "TD", "2PT", "Lost")
+    if layouts == {v2}:
+        return FIELDS_V2, "V2 (Comp, no Ret Yds)"
+    if layouts == {v1}:
+        return FIELDS_V1, "V1 (Ret Yds)"
+    sys.exit(f"STOP: unknown or mixed Yahoo column layout in {fname}: {sorted(layouts)}")
 
 
 def valid_row(tokens, lead=(), strict=True):
@@ -79,7 +106,7 @@ def valid_row(tokens, lead=(), strict=True):
             continue
         if not NUM.match(v):
             return False
-    for k in ("fan", "pass_tds", "interceptions", "rush_attempts", "rush_yards", "rush_tds",
+    for k in (("pass_comp",) if "pass_comp" in FIELDS else ()) + ("fan", "pass_tds", "interceptions", "rush_attempts", "rush_yards", "rush_tds",
               "tgt", "receptions", "receiving_tds", "two_pt", "fumbles_lost"):
         v = d[k]
         if strict and v != "-" and "." not in v:
@@ -147,6 +174,9 @@ def main():
     seen_order = []
     for f in sorted(glob.glob(os.path.join(TXT_DIR, "*.txt"))):
         text = open(f, encoding="utf-8").read()
+        global FIELDS
+        FIELDS, layout_name = detect_fields(text, os.path.basename(f))
+        LAYOUTS_SEEN.setdefault(layout_name, []).append(os.path.basename(f))
         rows = list(blocks(text))
         by_page = {}
         for r in rows:
@@ -206,6 +236,8 @@ def main():
     out = [players[k] for k in dict.fromkeys(seen_order)]
     out.sort(key=lambda r: -(r["_fan"] or 0))
     json.dump(out, open(OUT, "w"), indent=1)
+    for name, files in LAYOUTS_SEEN.items():
+        print(f"column layout {name}: {len(files)} file(s)")
     print(f"players parsed: {len(out)}")
     print(f"glitched rows detected: {len(glitched)}  recovered from clean duplicate: {len(recovered)}  dropped: {len(dropped)}")
     for g in glitched:
