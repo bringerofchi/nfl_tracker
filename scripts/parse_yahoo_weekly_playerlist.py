@@ -119,6 +119,18 @@ def valid_row(tokens, lead=(), strict=True):
     return True
 
 
+def points_match(tokens):
+    """Week 16 (2026-12-24): a page-edge row can print a plain "1" where "1.0" is meant
+    (Jalen Tolbert, 1 reception), which the strict check alone dropped. Such an RB/WR/TE row
+    with no return yards is kept only if its stats recompute to Yahoo's own Fan Pts."""
+    d = {k: (0.0 if v == "-" else float(v.rstrip("%").replace(",", ""))) for k, v in zip(FIELDS, tokens)}
+    if d.get("ret_yds") or d["pass_yards"]:
+        return False
+    pts = (0.1 * (d["rush_yards"] + d["receiving_yards"]) + d["receptions"] - 2 * d["fumbles_lost"]
+           + 6 * (d["rush_tds"] + d["receiving_tds"] + d["ret_td"]) + 2 * d["two_pt"])
+    return abs(pts - d["fan"]) <= 0.25
+
+
 def blocks(text):
     """Yield (name_line, header_match, tokens, page_idx) for every player block."""
     pages = text.split("\x0c")
@@ -205,6 +217,9 @@ def main():
                 if alt:
                     toks = alt[0][2]
                     recovered.append((os.path.basename(f), name))
+                elif valid_row(last20, alltoks[:-20], strict=False) and points_match(last20):
+                    toks = last20
+                    print(f"kept page-edge row, Fan Pts recompute matches: {name} ({os.path.basename(f)})")
                 else:
                     dropped.append((os.path.basename(f), name, last20))
                     done_in_file.add(key)
