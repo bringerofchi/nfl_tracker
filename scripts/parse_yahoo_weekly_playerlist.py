@@ -38,6 +38,7 @@ DUAL_POSITION_CHOICES = {
     "Max Hurleman": "WR",      # 2026-11-25: matches existing WR record (id 689); approved by Justin
     "Brady Russell": "RB",     # approved by Justin 2026-11-25 (Yahoo RB,TE; fullback)
     "Jackson Meeks": "TE",     # approved by Justin 2026-11-25 (Yahoo WR,TE; converted to TE)
+    "Jack Westover": "RB",     # approved by Justin 2026-12-31 (Yahoo RB,TE; Patriots list him as FB)
 }
 DUAL_HELD = []
 LAYOUTS_SEEN = {}
